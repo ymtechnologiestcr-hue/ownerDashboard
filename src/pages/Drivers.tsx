@@ -23,7 +23,13 @@ import {
   TableCell,
   IconButton,
   Collapse,
+  MenuItem,
+  Select,
+  FormControl,
+  InputLabel,
+  Alert,
 } from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
 import DirectionsCarOutlinedIcon from "@mui/icons-material/DirectionsCarOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import FileDownloadOutlinedIcon from "@mui/icons-material/FileDownloadOutlined";
@@ -83,16 +89,35 @@ export default function Drivers() {
     (d) => (d.totalDelivered || 0) > 0 || (d.deliveries && d.deliveries.length > 0)
   ).length;
 
+  // Add Vehicle Modal
+  const initialAddForm = {
+    vehicleNumber: "",
+    vehicleType: "TRUCK",
+    driverId: "",
+    pollutionExpiry: "",
+    fitnessExpiry: "",
+    explosivesExpiry: "",
+    insuranceExpiry: "",
+  };
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [addForm, setAddForm] = useState(initialAddForm);
+  const [addingVehicle, setAddingVehicle] = useState(false);
+  const [addError, setAddError] = useState("");
+
   // Edit Vehicle Modal
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [selectedVehicle, setSelectedVehicle] = useState<any>(null);
   const [editForm, setEditForm] = useState({
     vehicleNumber: "",
+    vehicleType: "TRUCK",
+    driverId: "",
     pollutionExpiry: "",
     fitnessExpiry: "",
     explosivesExpiry: "",
+    insuranceExpiry: "",
   });
   const [savingVehicle, setSavingVehicle] = useState(false);
+  const [editError, setEditError] = useState("");
 
   const fetchData = async () => {
     try {
@@ -116,26 +141,91 @@ export default function Drivers() {
     fetchData();
   }, [startDate, endDate]);
 
+  const handleOpenAddVehicle = () => {
+    setAddForm(initialAddForm);
+    setAddError("");
+    setAddModalOpen(true);
+  };
+
+  const handleSaveNewVehicle = async () => {
+    const normNumber = addForm.vehicleNumber.trim().toUpperCase();
+    if (!normNumber) {
+      setAddError("Vehicle registration number is required (e.g. KL08BH3456)");
+      return;
+    }
+    try {
+      setAddingVehicle(true);
+      setAddError("");
+      const payload = {
+        vehicleNumber: normNumber,
+        vehicleType: addForm.vehicleType || null,
+        driverId: addForm.driverId ? Number(addForm.driverId) : null,
+        pollutionExpiry: addForm.pollutionExpiry || null,
+        fitnessExpiry: addForm.fitnessExpiry || null,
+        explosivesExpiry: addForm.explosivesExpiry || null,
+        insuranceExpiry: addForm.insuranceExpiry || null,
+      };
+      const res = await axios.post("/owner/vehicles", payload);
+      if (res.data?.success) {
+        setAddModalOpen(false);
+        setAddForm(initialAddForm);
+        await fetchData();
+      } else {
+        setAddError(res.data?.message || "Failed to add vehicle");
+      }
+    } catch (err: any) {
+      console.error("Failed to add vehicle:", err);
+      setAddError(err.response?.data?.message || "Failed to add vehicle. Please check details.");
+    } finally {
+      setAddingVehicle(false);
+    }
+  };
+
   const handleOpenEditVehicle = (veh: any) => {
     setSelectedVehicle(veh);
+    setEditError("");
     setEditForm({
       vehicleNumber: veh.vehicleNumber || "",
+      vehicleType: veh.vehicleType || "TRUCK",
+      driverId: veh.driverId ? String(veh.driverId) : "",
       pollutionExpiry: veh.pollutionExpiry || "",
       fitnessExpiry: veh.fitnessExpiry || "",
       explosivesExpiry: veh.explosivesExpiry || "",
+      insuranceExpiry: veh.insuranceExpiry || "",
     });
     setEditModalOpen(true);
   };
 
   const handleSaveVehicle = async () => {
     if (!selectedVehicle) return;
+    const normNumber = editForm.vehicleNumber.trim().toUpperCase();
+    if (!normNumber) {
+      setEditError("Vehicle registration number is required");
+      return;
+    }
     try {
       setSavingVehicle(true);
-      await axios.put(`/owner/drivers/${selectedVehicle.driverId}/vehicle-documents`, editForm);
+      setEditError("");
+      const payload = {
+        vehicleNumber: normNumber,
+        vehicleType: editForm.vehicleType || null,
+        driverId: editForm.driverId ? Number(editForm.driverId) : null,
+        pollutionExpiry: editForm.pollutionExpiry || null,
+        fitnessExpiry: editForm.fitnessExpiry || null,
+        explosivesExpiry: editForm.explosivesExpiry || null,
+        insuranceExpiry: editForm.insuranceExpiry || null,
+      };
+
+      if (selectedVehicle.vehicleId) {
+        await axios.put(`/owner/vehicles/${selectedVehicle.vehicleId}`, payload);
+      } else if (selectedVehicle.driverId) {
+        await axios.put(`/owner/drivers/${selectedVehicle.driverId}/vehicle-documents`, payload);
+      }
       setEditModalOpen(false);
-      fetchData();
-    } catch (err) {
-      console.error("Failed to update vehicle documents:", err);
+      await fetchData();
+    } catch (err: any) {
+      console.error("Failed to update vehicle:", err);
+      setEditError(err.response?.data?.message || "Failed to update vehicle details.");
     } finally {
       setSavingVehicle(false);
     }
@@ -688,61 +778,324 @@ export default function Drivers() {
 
             {/* TAB 2: SEPARATE TAB – VEHICLE HISTORY & DOCUMENT EXPIRY TRACKING */}
             {activeTab === "vehicleHistory" && (
-              <Table sx={{ minWidth: 700, "& td, & th": { py: 1.5, px: 2 } }}>
-                <TableHead sx={{ bgcolor: "#f1f5f9" }}>
-                  <TableRow>
-                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Delivery Agent Name</TableCell>
-                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Vehicle Number</TableCell>
-                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Pollution Certificate Expiry (PUC)</TableCell>
-                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Fitness / Test Expiry</TableCell>
-                    <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Explosives Licence Expiry</TableCell>
-                    <TableCell sx={{ fontWeight: 700, color: "#475569", textAlign: "center" }}>Document Status</TableCell>
-                    <TableCell sx={{ fontWeight: 700, color: "#475569", textAlign: "center" }}>Action</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {vehicleHistory.map((veh) => (
-                    <TableRow key={veh.driverId} hover>
-                      <TableCell sx={{ fontWeight: 600, color: "#0f172a" }}>{veh.driverName}</TableCell>
-                      <TableCell sx={{ fontWeight: 600 }}>{veh.vehicleNumber}</TableCell>
-                      <TableCell>{veh.pollutionExpiry}</TableCell>
-                      <TableCell>{veh.fitnessExpiry}</TableCell>
-                      <TableCell>{veh.explosivesExpiry}</TableCell>
-                      <TableCell align="center">{getDocStatusChip(veh.documentStatus)}</TableCell>
-                      <TableCell align="center">
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          startIcon={<EditOutlinedIcon fontSize="small" />}
-                          onClick={() => handleOpenEditVehicle(veh)}
-                          sx={{ textTransform: "none", fontWeight: 600 }}
-                        >
-                          View / Update
-                        </Button>
-                      </TableCell>
+              <>
+                {/* Header bar with summary & + Add Vehicle Button */}
+                <Box
+                  display="flex"
+                  justifyContent="space-between"
+                  alignItems="center"
+                  mb={2}
+                  px={0.5}
+                  flexWrap="wrap"
+                  gap={1.5}
+                >
+                  <Box>
+                    <Typography variant="subtitle1" fontWeight="700" color="#0f172a">
+                      Registered Agency Vehicles ({vehicleHistory.length})
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      Manage vehicle records, driver assignments, and statutory compliance documents
+                    </Typography>
+                  </Box>
+                  <Button
+                    variant="contained"
+                    size="small"
+                    startIcon={<AddIcon />}
+                    onClick={handleOpenAddVehicle}
+                    sx={{
+                      textTransform: "none",
+                      bgcolor: "#0f172a",
+                      color: "#ffffff",
+                      fontWeight: 600,
+                      px: 2,
+                      py: 0.8,
+                      borderRadius: 2,
+                      "&:hover": { bgcolor: "#1e293b" },
+                    }}
+                  >
+                    + Add Vehicle
+                  </Button>
+                </Box>
+
+                <Table sx={{ minWidth: 700, "& td, & th": { py: 1.5, px: 2 } }}>
+                  <TableHead sx={{ bgcolor: "#f1f5f9" }}>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Delivery Agent Name</TableCell>
+                      <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Vehicle Number</TableCell>
+                      <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Pollution Certificate Expiry (PUC)</TableCell>
+                      <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Fitness / Test Expiry</TableCell>
+                      <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Explosives Licence Expiry</TableCell>
+                      <TableCell sx={{ fontWeight: 700, color: "#475569", textAlign: "center" }}>Document Status</TableCell>
+                      <TableCell sx={{ fontWeight: 700, color: "#475569", textAlign: "center" }}>Action</TableCell>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHead>
+                  <TableBody>
+                    {vehicleHistory.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={7} align="center" sx={{ py: 5, color: "#64748b" }}>
+                          <Typography variant="body2" fontWeight="600" color="text.secondary" mb={1}>
+                            No vehicle records found.
+                          </Typography>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<AddIcon />}
+                            onClick={handleOpenAddVehicle}
+                            sx={{ textTransform: "none", fontWeight: 600 }}
+                          >
+                            Add First Vehicle
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      vehicleHistory.map((veh, idx) => (
+                        <TableRow key={veh.vehicleId ? `veh-${veh.vehicleId}` : `drv-${veh.driverId || idx}`} hover>
+                          <TableCell sx={{ fontWeight: 600, color: "#0f172a" }}>
+                            {veh.driverName && veh.driverName !== "Unassigned" ? (
+                              veh.driverName
+                            ) : (
+                              <Chip
+                                label="Unassigned"
+                                size="small"
+                                sx={{ bgcolor: "#f1f5f9", color: "#64748b", fontWeight: 600 }}
+                              />
+                            )}
+                          </TableCell>
+                          <TableCell sx={{ fontWeight: 600 }}>{veh.vehicleNumber || "—"}</TableCell>
+                          <TableCell>{veh.pollutionExpiry || "—"}</TableCell>
+                          <TableCell>{veh.fitnessExpiry || "—"}</TableCell>
+                          <TableCell>{veh.explosivesExpiry || "—"}</TableCell>
+                          <TableCell align="center">{getDocStatusChip(veh.documentStatus)}</TableCell>
+                          <TableCell align="center">
+                            <Button
+                              size="small"
+                              variant="outlined"
+                              startIcon={<EditOutlinedIcon fontSize="small" />}
+                              onClick={() => handleOpenEditVehicle(veh)}
+                              sx={{ textTransform: "none", fontWeight: 600 }}
+                            >
+                              View / Update
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))
+                    )}
+                  </TableBody>
+                </Table>
+              </>
             )}
           </Box>
         )}
       </Paper>
 
-      {/* MODAL: VIEW / UPDATE VEHICLE DOCUMENTS */}
-      <Dialog open={editModalOpen} onClose={() => setEditModalOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle sx={{ fontWeight: 700 }}>
-          Update Vehicle Documents – {selectedVehicle?.driverName}
+      {/* MODAL: ADD NEW VEHICLE */}
+      <Dialog
+        open={addModalOpen}
+        onClose={() => !addingVehicle && setAddModalOpen(false)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700, pb: 1, display: "flex", alignItems: "center", gap: 1 }}>
+          <DirectionsCarOutlinedIcon sx={{ color: "#0284c7" }} />
+          Add New Vehicle
         </DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2.5} mt={1}>
+            {addError && (
+              <Alert severity="error" sx={{ mb: 1 }}>
+                {addError}
+              </Alert>
+            )}
+
             <TextField
-              label="Vehicle Registration Number"
+              label="Vehicle Registration Number *"
+              placeholder="e.g. KL08BH3456"
               fullWidth
               size="small"
-              value={editForm.vehicleNumber}
-              onChange={(e) => setEditForm({ ...editForm, vehicleNumber: e.target.value })}
+              required
+              value={addForm.vehicleNumber}
+              onChange={(e) => {
+                setAddForm({ ...addForm, vehicleNumber: e.target.value.toUpperCase() });
+                if (addError) setAddError("");
+              }}
+              helperText="Enter the official registration plate number (uppercase)"
             />
+
+            <FormControl fullWidth size="small">
+              <InputLabel id="assign-driver-label">Assign Delivery Agent / Driver</InputLabel>
+              <Select
+                labelId="assign-driver-label"
+                label="Assign Delivery Agent / Driver"
+                value={addForm.driverId}
+                onChange={(e) => setAddForm({ ...addForm, driverId: e.target.value })}
+              >
+                <MenuItem value="">
+                  <em>None (Unassigned Agency Vehicle)</em>
+                </MenuItem>
+                {drivers.map((d) => (
+                  <MenuItem key={d.id} value={String(d.id)}>
+                    {d.name} {d.phone ? `(${d.phone})` : ""}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <FormControl fullWidth size="small">
+              <InputLabel id="vehicle-type-label">Vehicle Type</InputLabel>
+              <Select
+                labelId="vehicle-type-label"
+                label="Vehicle Type"
+                value={addForm.vehicleType}
+                onChange={(e) => setAddForm({ ...addForm, vehicleType: e.target.value })}
+              >
+                <MenuItem value="TRUCK">Truck / Commercial Carrier</MenuItem>
+                <MenuItem value="PICKUP">Pickup / Small Commercial</MenuItem>
+                <MenuItem value="AUTO">Auto / 3-Wheeler</MenuItem>
+                <MenuItem value="TWO_WHEELER">Two Wheeler / Bike</MenuItem>
+                <MenuItem value="OTHER">Other</MenuItem>
+              </Select>
+            </FormControl>
+
+            <Typography variant="subtitle2" fontWeight={700} color="#334155" pt={1}>
+              Statutory Documents & Expiry Dates
+            </Typography>
+
+            <TextField
+              label="Pollution Certificate Expiry (PUC)"
+              type="date"
+              fullWidth
+              size="small"
+              InputLabelProps={{ shrink: true }}
+              value={addForm.pollutionExpiry}
+              onChange={(e) => setAddForm({ ...addForm, pollutionExpiry: e.target.value })}
+            />
+
+            <TextField
+              label="Fitness / Test Certificate Expiry"
+              type="date"
+              fullWidth
+              size="small"
+              InputLabelProps={{ shrink: true }}
+              value={addForm.fitnessExpiry}
+              onChange={(e) => setAddForm({ ...addForm, fitnessExpiry: e.target.value })}
+            />
+
+            <TextField
+              label="Explosives Licence Expiry Date"
+              type="date"
+              fullWidth
+              size="small"
+              InputLabelProps={{ shrink: true }}
+              value={addForm.explosivesExpiry}
+              onChange={(e) => setAddForm({ ...addForm, explosivesExpiry: e.target.value })}
+            />
+
+            <TextField
+              label="Insurance Expiry Date"
+              type="date"
+              fullWidth
+              size="small"
+              InputLabelProps={{ shrink: true }}
+              value={addForm.insuranceExpiry}
+              onChange={(e) => setAddForm({ ...addForm, insuranceExpiry: e.target.value })}
+            />
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ p: 2, justifyContent: "space-between" }}>
+          <Button
+            onClick={() => setAddModalOpen(false)}
+            disabled={addingVehicle}
+            sx={{ textTransform: "none", color: "#64748b" }}
+          >
+            Cancel
+          </Button>
+          <Button
+            variant="contained"
+            onClick={handleSaveNewVehicle}
+            disabled={addingVehicle}
+            sx={{
+              textTransform: "none",
+              bgcolor: "#0f172a",
+              color: "#ffffff",
+              fontWeight: 600,
+              px: 3,
+              "&:hover": { bgcolor: "#1e293b" },
+            }}
+          >
+            {addingVehicle ? <CircularProgress size={20} color="inherit" /> : "Add Vehicle"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* MODAL: VIEW / UPDATE VEHICLE DOCUMENTS */}
+      <Dialog
+        open={editModalOpen}
+        onClose={() => !savingVehicle && setEditModalOpen(false)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle sx={{ fontWeight: 700, pb: 1 }}>
+          Update Vehicle Documents – {selectedVehicle?.vehicleNumber || selectedVehicle?.driverName}
+        </DialogTitle>
+        <DialogContent dividers>
+          <Stack spacing={2.5} mt={1}>
+            {editError && (
+              <Alert severity="error" sx={{ mb: 1 }}>
+                {editError}
+              </Alert>
+            )}
+
+            <TextField
+              label="Vehicle Registration Number *"
+              fullWidth
+              size="small"
+              required
+              value={editForm.vehicleNumber}
+              onChange={(e) => {
+                setEditForm({ ...editForm, vehicleNumber: e.target.value.toUpperCase() });
+                if (editError) setEditError("");
+              }}
+            />
+
+            <FormControl fullWidth size="small">
+              <InputLabel id="edit-assign-driver-label">Assign Delivery Agent / Driver</InputLabel>
+              <Select
+                labelId="edit-assign-driver-label"
+                label="Assign Delivery Agent / Driver"
+                value={editForm.driverId}
+                onChange={(e) => setEditForm({ ...editForm, driverId: e.target.value })}
+              >
+                <MenuItem value="">
+                  <em>None (Unassigned Agency Vehicle)</em>
+                </MenuItem>
+                {drivers.map((d) => (
+                  <MenuItem key={d.id} value={String(d.id)}>
+                    {d.name} {d.phone ? `(${d.phone})` : ""}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            <FormControl fullWidth size="small">
+              <InputLabel id="edit-vehicle-type-label">Vehicle Type</InputLabel>
+              <Select
+                labelId="edit-vehicle-type-label"
+                label="Vehicle Type"
+                value={editForm.vehicleType}
+                onChange={(e) => setEditForm({ ...editForm, vehicleType: e.target.value })}
+              >
+                <MenuItem value="TRUCK">Truck / Commercial Carrier</MenuItem>
+                <MenuItem value="PICKUP">Pickup / Small Commercial</MenuItem>
+                <MenuItem value="AUTO">Auto / 3-Wheeler</MenuItem>
+                <MenuItem value="TWO_WHEELER">Two Wheeler / Bike</MenuItem>
+                <MenuItem value="OTHER">Other</MenuItem>
+              </Select>
+            </FormControl>
+
+            <Typography variant="subtitle2" fontWeight={700} color="#334155" pt={1}>
+              Statutory Documents & Expiry Dates
+            </Typography>
+
             <TextField
               label="Pollution Certificate Expiry (PUC)"
               type="date"
@@ -752,6 +1105,7 @@ export default function Drivers() {
               value={editForm.pollutionExpiry}
               onChange={(e) => setEditForm({ ...editForm, pollutionExpiry: e.target.value })}
             />
+
             <TextField
               label="Fitness / Test Certificate Expiry"
               type="date"
@@ -761,6 +1115,7 @@ export default function Drivers() {
               value={editForm.fitnessExpiry}
               onChange={(e) => setEditForm({ ...editForm, fitnessExpiry: e.target.value })}
             />
+
             <TextField
               label="Explosives Licence Expiry Date"
               type="date"
@@ -770,17 +1125,38 @@ export default function Drivers() {
               value={editForm.explosivesExpiry}
               onChange={(e) => setEditForm({ ...editForm, explosivesExpiry: e.target.value })}
             />
+
+            <TextField
+              label="Insurance Expiry Date"
+              type="date"
+              fullWidth
+              size="small"
+              InputLabelProps={{ shrink: true }}
+              value={editForm.insuranceExpiry}
+              onChange={(e) => setEditForm({ ...editForm, insuranceExpiry: e.target.value })}
+            />
           </Stack>
         </DialogContent>
-        <DialogActions sx={{ p: 2 }}>
-          <Button onClick={() => setEditModalOpen(false)} sx={{ textTransform: "none" }}>
+        <DialogActions sx={{ p: 2, justifyContent: "space-between" }}>
+          <Button
+            onClick={() => setEditModalOpen(false)}
+            disabled={savingVehicle}
+            sx={{ textTransform: "none", color: "#64748b" }}
+          >
             Cancel
           </Button>
           <Button
             variant="contained"
             onClick={handleSaveVehicle}
             disabled={savingVehicle}
-            sx={{ textTransform: "none", bgcolor: "#0f172a", fontWeight: 600 }}
+            sx={{
+              textTransform: "none",
+              bgcolor: "#0f172a",
+              color: "#ffffff",
+              fontWeight: 600,
+              px: 3,
+              "&:hover": { bgcolor: "#1e293b" },
+            }}
           >
             {savingVehicle ? <CircularProgress size={20} color="inherit" /> : "Save Changes"}
           </Button>
