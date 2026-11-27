@@ -237,6 +237,7 @@ const createItemForCategory = async (categoryId: number, itemName: string) => {
 
 const saveStockEntry = async (payload: {
   itemId: number;
+  stockAreaId?: number;
   quantity: number;
   systemQuantity: number;
   emptyQuantity?: number;
@@ -254,6 +255,7 @@ const updateStockProduct = async (
     name: string;
     type: "DOMESTIC" | "COMMERCIAL";
     categoryName?: string;
+    stockAreaId?: number;
     price?: number | null;
     openingStock?: number | null;
     systemStock?: number | null;
@@ -634,6 +636,7 @@ export default function Stocks() {
     try {
       await saveStockEntry({
         itemId: selectedItem.id,
+        ...(modalStockAreaId ? { stockAreaId: Number(modalStockAreaId) } : {}),
         quantity,
         systemQuantity: systemStock,
         emptyQuantity,
@@ -643,7 +646,10 @@ export default function Stocks() {
       });
 
       closeAddStockModal();
-      await queryClient.invalidateQueries({ queryKey: ["stocks-dashboard"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["stocks-dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["stock-areas"] }),
+      ]);
     } catch (error: unknown) {
       const message =
         (error as { response?: { data?: { message?: string } } })?.response
@@ -719,6 +725,9 @@ export default function Stocks() {
         name: editProductName.trim(),
         type: editProductType,
         categoryName: editCategoryName.trim(),
+        ...(filters.stockAreaId
+          ? { stockAreaId: Number(filters.stockAreaId) }
+          : {}),
         price: editPrice !== "" ? Number(editPrice) : null,
         openingStock: editOpeningStock !== "" ? Number(editOpeningStock) : null,
         systemStock: editSystemStock !== "" ? Number(editSystemStock) : null,
@@ -732,7 +741,10 @@ export default function Stocks() {
           editEmptySystemStock !== "" ? Number(editEmptySystemStock) : null,
       });
       handleCloseEditProduct();
-      await queryClient.invalidateQueries({ queryKey: ["stocks-dashboard"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["stocks-dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["stock-areas"] }),
+      ]);
     } catch (err: unknown) {
       const resData = (
         err as { response?: { data?: { message?: string; error?: string } } }
@@ -913,7 +925,7 @@ export default function Stocks() {
 
       setUpdatePriceSuccess("Prices updated successfully.");
       closeUpdatePriceModal();
-      setFilters((prev) => ({ ...prev }));
+      await queryClient.invalidateQueries({ queryKey: ["stocks-dashboard"] });
     } catch (error: unknown) {
       const message =
         (error as { response?: { data?: { message?: string } } })?.response
@@ -1185,12 +1197,26 @@ export default function Stocks() {
               <Box
                 ref={parentRef}
                 sx={{
-                  height: 320,
+                  height: stockDetails.length ? 320 : "auto",
                   overflowY: "auto",
                   overflowX: "hidden",
                   position: "relative",
                 }}
               >
+                {stockDetails.length === 0 ? (
+                  <Box
+                    sx={{
+                      py: 6,
+                      px: 2,
+                      textAlign: "center",
+                      color: "text.secondary",
+                      fontSize: "14px",
+                    }}
+                  >
+                    No stock items added for this agency yet. Use “Add Stock” to
+                    add your first category and item.
+                  </Box>
+                ) : (
                 <Box
                   sx={{
                     height: rowVirtualizer.getTotalSize(),
@@ -1307,6 +1333,7 @@ export default function Stocks() {
                     );
                   })}
                 </Box>
+                )}
               </Box>
             </Box>
           </Box>
@@ -1570,6 +1597,19 @@ export default function Stocks() {
             {isUpdatePriceLoading ? (
               <Box sx={{ py: 4, display: "flex", justifyContent: "center" }}>
                 <CircularProgress size={24} />
+              </Box>
+            ) : updatePriceRows.length === 0 ? (
+              <Box
+                sx={{
+                  py: 4,
+                  px: 2,
+                  textAlign: "center",
+                  color: "text.secondary",
+                  fontSize: "14px",
+                }}
+              >
+                No products added for this agency yet. Use “Add Stock” to create
+                one first.
               </Box>
             ) : (
               Object.entries(groupedPriceRows).map(([category, rows]) => (
