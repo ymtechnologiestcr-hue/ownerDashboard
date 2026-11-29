@@ -10,6 +10,7 @@ import {
   DialogTitle,
   FormControl,
   FormControlLabel,
+  FormHelperText,
   IconButton,
   InputAdornment,
   InputLabel,
@@ -305,6 +306,9 @@ const JobAssignment: React.FC = () => {
   const [isEditMode, setIsEditMode] = useState(false);
   const [editingUserId, setEditingUserId] = useState<number | null>(null);
   const [form, setForm] = useState<FormState>(initialForm);
+  const [fieldErrors, setFieldErrors] = useState<
+    Partial<Record<"role" | "fullName" | "phoneNumber" | "email", string>>
+  >({});
 
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [userToDelete, setUserToDelete] = useState<OwnerJobAssignmentUser | null>(null);
@@ -350,19 +354,36 @@ const JobAssignment: React.FC = () => {
           isEditMode && editingUserId ? editingUserId : undefined,
         );
         if (active) {
+          let message = res.data.message || "";
+          if (
+            res.data.available === false &&
+            (!message ||
+              message.includes("already in use") ||
+              message.includes("already registered") ||
+              message.includes("already assigned"))
+          ) {
+            message = `Email "${trimmed}" is already in use.`;
+          }
           setEmailCheck({
             checking: false,
             available: res.data.available,
-            message: res.data.message || "",
+            message,
             conflictType: res.data.conflictType,
           });
         }
       } catch (err: any) {
         if (active) {
-          const errMsg =
+          let errMsg =
             err?.response?.data?.message ||
             err?.message ||
             "Failed to check email availability";
+          if (
+            errMsg.includes("already in use") ||
+            errMsg.includes("already registered") ||
+            errMsg.includes("already assigned")
+          ) {
+            errMsg = `Email "${trimmed}" is already in use.`;
+          }
           setEmailCheck({
             checking: false,
             available: false,
@@ -399,6 +420,13 @@ const JobAssignment: React.FC = () => {
       });
       setOpenModal(false);
       setForm(initialForm);
+      setFieldErrors({});
+    },
+    onError: (err: any) => {
+      const msg: string = err?.response?.data?.message || err?.message || "";
+      if (msg.toLowerCase().includes("phone")) {
+        setFieldErrors((prev) => ({ ...prev, phoneNumber: msg }));
+      }
     },
   });
 
@@ -415,6 +443,13 @@ const JobAssignment: React.FC = () => {
       setIsEditMode(false);
       setEditingUserId(null);
       setForm(initialForm);
+      setFieldErrors({});
+    },
+    onError: (err: any) => {
+      const msg: string = err?.response?.data?.message || err?.message || "";
+      if (msg.toLowerCase().includes("phone")) {
+        setFieldErrors((prev) => ({ ...prev, phoneNumber: msg }));
+      }
     },
   });
 
@@ -453,6 +488,63 @@ const JobAssignment: React.FC = () => {
     value: FormState[K],
   ) => {
     setForm((prev) => ({ ...prev, [key]: value }));
+    if (key in fieldErrors) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[key as keyof typeof fieldErrors];
+        return next;
+      });
+    }
+  };
+
+  const validateField = (
+    field: "role" | "fullName" | "phoneNumber" | "email",
+    currentForm: FormState = form,
+  ): string | undefined => {
+    switch (field) {
+      case "role":
+        if (!currentForm.role) return "Role / Job is required";
+        return undefined;
+      case "fullName":
+        if (!currentForm.fullName.trim()) return "Full Name is required";
+        return undefined;
+      case "phoneNumber": {
+        const trimmedPhone = currentForm.phoneNumber.trim();
+        if (!trimmedPhone) return "Phone Number is required";
+        const digits = trimmedPhone.replace(/\D/g, "");
+        if (
+          digits.length < 10 ||
+          digits.length > 15 ||
+          !/^[0-9+\-\s()]+$/.test(trimmedPhone)
+        ) {
+          return "Please enter a valid phone number (10–15 digits)";
+        }
+        return undefined;
+      }
+      case "email": {
+        const trimmedEmail = currentForm.email.trim();
+        if (!trimmedEmail) return "Email is required";
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        if (!emailRegex.test(trimmedEmail)) {
+          return "Please enter a valid email address";
+        }
+        return undefined;
+      }
+      default:
+        return undefined;
+    }
+  };
+
+  const handleBlur = (field: "role" | "fullName" | "phoneNumber" | "email") => {
+    const error = validateField(field);
+    setFieldErrors((prev) => {
+      if (error) {
+        return { ...prev, [field]: error };
+      }
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
   };
 
   const handleEdit = (user: OwnerJobAssignmentUser) => {
@@ -476,6 +568,9 @@ const JobAssignment: React.FC = () => {
     });
     setEditingUserId(user.id);
     setIsEditMode(true);
+    setFieldErrors({});
+    createMutation.reset();
+    updateMutation.reset();
     setEmailCheck({ checking: false, available: true, message: "" });
     setOpenModal(true);
   };
@@ -489,15 +584,25 @@ const JobAssignment: React.FC = () => {
     setForm(initialForm);
     setIsEditMode(false);
     setEditingUserId(null);
+    setFieldErrors({});
+    createMutation.reset();
+    updateMutation.reset();
     setEmailCheck({ checking: false, available: null, message: "" });
     setOpenModal(true);
   };
 
   const onSubmit = () => {
+    const errors: Partial<
+      Record<"role" | "fullName" | "phoneNumber" | "email", string>
+    > = {};
+    (["role", "fullName", "phoneNumber", "email"] as const).forEach((field) => {
+      const err = validateField(field);
+      if (err) errors[field] = err;
+    });
+    setFieldErrors(errors);
+
     if (
-      !form.fullName.trim() ||
-      !form.phoneNumber.trim() ||
-      !form.email.trim() ||
+      Object.keys(errors).length > 0 ||
       emailCheck.checking ||
       emailCheck.available === false
     ) {
@@ -668,7 +773,7 @@ const JobAssignment: React.FC = () => {
 
         <DialogContent>
           <Stack spacing={2}>
-            <FormControl fullWidth size="small">
+            <FormControl fullWidth size="small" required error={Boolean(fieldErrors.role)}>
               <InputLabel id="job-role-label">Role / Job</InputLabel>
               <Select
                 labelId="job-role-label"
@@ -684,6 +789,9 @@ const JobAssignment: React.FC = () => {
                   </MenuItem>
                 ))}
               </Select>
+              {fieldErrors.role && (
+                <FormHelperText>{fieldErrors.role}</FormHelperText>
+              )}
             </FormControl>
 
             <Typography fontWeight={600} fontSize={14}>
@@ -694,16 +802,24 @@ const JobAssignment: React.FC = () => {
               <TextField
                 size="small"
                 label="Full Name"
+                required
                 fullWidth
                 value={form.fullName}
                 onChange={(e) => updateForm("fullName", e.target.value)}
+                onBlur={() => handleBlur("fullName")}
+                error={Boolean(fieldErrors.fullName)}
+                helperText={fieldErrors.fullName}
               />
               <TextField
                 size="small"
                 label="Phone Number"
+                required
                 fullWidth
                 value={form.phoneNumber}
                 onChange={(e) => updateForm("phoneNumber", e.target.value)}
+                onBlur={() => handleBlur("phoneNumber")}
+                error={Boolean(fieldErrors.phoneNumber)}
+                helperText={fieldErrors.phoneNumber}
               />
             </Stack>
 
@@ -872,9 +988,12 @@ const JobAssignment: React.FC = () => {
               type="email"
               value={form.email}
               onChange={(e) => updateForm("email", e.target.value)}
-              error={emailCheck.available === false}
+              onBlur={() => handleBlur("email")}
+              error={Boolean(fieldErrors.email) || emailCheck.available === false}
               helperText={
-                emailCheck.checking
+                fieldErrors.email
+                  ? fieldErrors.email
+                  : emailCheck.checking
                   ? "Checking email availability..."
                   : emailCheck.available === false
                   ? emailCheck.message
@@ -885,10 +1004,13 @@ const JobAssignment: React.FC = () => {
               FormHelperTextProps={{
                 sx: {
                   color:
-                    emailCheck.available === true
+                    !fieldErrors.email && emailCheck.available === true
                       ? "#16a34a !important"
                       : undefined,
-                  fontWeight: emailCheck.available !== null ? 500 : undefined,
+                  fontWeight:
+                    fieldErrors.email || emailCheck.available !== null
+                      ? 500
+                      : undefined,
                 },
               }}
               InputProps={{
@@ -896,9 +1018,9 @@ const JobAssignment: React.FC = () => {
                   <InputAdornment position="end">
                     {emailCheck.checking ? (
                       <CircularProgress size={18} />
-                    ) : emailCheck.available === true && form.email.trim() ? (
+                    ) : !fieldErrors.email && emailCheck.available === true && form.email.trim() ? (
                       <CheckCircleOutlineIcon sx={{ color: "#16a34a", fontSize: 20 }} />
-                    ) : emailCheck.available === false ? (
+                    ) : Boolean(fieldErrors.email) || emailCheck.available === false ? (
                       <ErrorOutlineIcon sx={{ color: "#dc2626", fontSize: 20 }} />
                     ) : null}
                   </InputAdornment>
@@ -908,14 +1030,32 @@ const JobAssignment: React.FC = () => {
 
             {createMutation.isError && (
               <Typography color="error" fontSize={14}>
-                {(createMutation.error as Error)?.message ||
-                  "Unable to create user"}
+                {(() => {
+                  const msg =
+                    (createMutation.error as any)?.response?.data?.message ||
+                    (createMutation.error as Error)?.message ||
+                    "Unable to create user";
+                  return msg.includes("already in use") ||
+                    msg.includes("already registered") ||
+                    msg.includes("already assigned")
+                    ? `Email "${form.email.trim()}" is already in use.`
+                    : msg;
+                })()}
               </Typography>
             )}
             {updateMutation.isError && (
               <Typography color="error" fontSize={14}>
-                {(updateMutation.error as Error)?.message ||
-                  "Unable to update user"}
+                {(() => {
+                  const msg =
+                    (updateMutation.error as any)?.response?.data?.message ||
+                    (updateMutation.error as Error)?.message ||
+                    "Unable to update user";
+                  return msg.includes("already in use") ||
+                    msg.includes("already registered") ||
+                    msg.includes("already assigned")
+                    ? `Email "${form.email.trim()}" is already in use.`
+                    : msg;
+                })()}
               </Typography>
             )}
 
@@ -932,11 +1072,7 @@ const JobAssignment: React.FC = () => {
                 disabled={
                   createMutation.isPending ||
                   updateMutation.isPending ||
-                  !form.fullName.trim() ||
-                  !form.phoneNumber.trim() ||
-                  !form.email.trim() ||
-                  emailCheck.checking ||
-                  emailCheck.available === false
+                  emailCheck.checking
                 }
               >
                 {isEditMode

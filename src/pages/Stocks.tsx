@@ -55,6 +55,7 @@ type StockRow = {
   systemEmptyStock?: number;
   systemStock: number;
   closingStock: number;
+  physicalClosing?: number;
 };
 
 type StockMovement = {
@@ -336,6 +337,12 @@ export default function Stocks() {
   const [editSystemStock, setEditSystemStock] = useState("");
   const [editEmptyPhysical, setEditEmptyPhysical] = useState("");
   const [editEmptySystemStock, setEditEmptySystemStock] = useState("");
+  const [editInitialStock, setEditInitialStock] = useState<{
+    physical: string;
+    system: string;
+    emptyPhysical: string;
+    emptySystem: string;
+  } | null>(null);
   const [isEditSaving, setIsEditSaving] = useState(false);
   const [editError, setEditError] = useState("");
 
@@ -676,12 +683,23 @@ export default function Stocks() {
           : "DOMESTIC"),
     );
     setEditPrice(row.product_price == null ? "" : String(row.product_price));
-    setEditOpeningStock(row.opening != null ? String(row.opening) : "");
-    setEditSystemStock(row.systemStock != null ? String(row.systemStock) : "");
+    const currentPhysical = row.closingStock ?? row.physicalClosing ?? row.opening;
+    const physicalStr = currentPhysical != null ? String(currentPhysical) : "";
+    const systemStr = row.systemStock != null ? String(row.systemStock) : "";
     const emptyPhys = row.emptyPhysical ?? row.emptyCylinders;
-    setEditEmptyPhysical(emptyPhys != null ? String(emptyPhys) : "");
+    const emptyPhysStr = emptyPhys != null ? String(emptyPhys) : "";
     const emptySys = row.emptyStock ?? row.systemEmptyStock;
-    setEditEmptySystemStock(emptySys != null ? String(emptySys) : "");
+    const emptySysStr = emptySys != null ? String(emptySys) : "";
+    setEditOpeningStock(physicalStr);
+    setEditSystemStock(systemStr);
+    setEditEmptyPhysical(emptyPhysStr);
+    setEditEmptySystemStock(emptySysStr);
+    setEditInitialStock({
+      physical: physicalStr,
+      system: systemStr,
+      emptyPhysical: emptyPhysStr,
+      emptySystem: emptySysStr,
+    });
     setEditError("");
   };
 
@@ -689,6 +707,7 @@ export default function Stocks() {
     setEditingProduct(null);
     setEditEmptyPhysical("");
     setEditEmptySystemStock("");
+    setEditInitialStock(null);
     setEditError("");
   };
 
@@ -721,6 +740,13 @@ export default function Stocks() {
     setEditError("");
     setIsEditSaving(true);
     try {
+      const physicalChanged = editOpeningStock !== (editInitialStock?.physical ?? "");
+      const systemChanged = editSystemStock !== (editInitialStock?.system ?? "");
+      const emptyPhysicalChanged =
+        editEmptyPhysical !== (editInitialStock?.emptyPhysical ?? "");
+      const emptySystemChanged =
+        editEmptySystemStock !== (editInitialStock?.emptySystem ?? "");
+
       await updateStockProduct(editingProduct.product_id, {
         name: editProductName.trim(),
         type: editProductType,
@@ -729,16 +755,38 @@ export default function Stocks() {
           ? { stockAreaId: Number(filters.stockAreaId) }
           : {}),
         price: editPrice !== "" ? Number(editPrice) : null,
-        openingStock: editOpeningStock !== "" ? Number(editOpeningStock) : null,
-        systemStock: editSystemStock !== "" ? Number(editSystemStock) : null,
-        emptyPhysical:
-          editEmptyPhysical !== "" ? Number(editEmptyPhysical) : null,
-        systemEmptyStock:
-          editEmptySystemStock !== "" ? Number(editEmptySystemStock) : null,
-        emptyQuantity:
-          editEmptyPhysical !== "" ? Number(editEmptyPhysical) : null,
-        systemEmptyQuantity:
-          editEmptySystemStock !== "" ? Number(editEmptySystemStock) : null,
+        ...(physicalChanged
+          ? {
+              physicalStock:
+                editOpeningStock !== "" ? Number(editOpeningStock) : null,
+            }
+          : {}),
+        ...(systemChanged
+          ? {
+              systemStock:
+                editSystemStock !== "" ? Number(editSystemStock) : null,
+            }
+          : {}),
+        ...(emptyPhysicalChanged
+          ? {
+              emptyPhysical:
+                editEmptyPhysical !== "" ? Number(editEmptyPhysical) : null,
+              emptyQuantity:
+                editEmptyPhysical !== "" ? Number(editEmptyPhysical) : null,
+            }
+          : {}),
+        ...(emptySystemChanged
+          ? {
+              systemEmptyStock:
+                editEmptySystemStock !== ""
+                  ? Number(editEmptySystemStock)
+                  : null,
+              systemEmptyQuantity:
+                editEmptySystemStock !== ""
+                  ? Number(editEmptySystemStock)
+                  : null,
+            }
+          : {}),
       });
       handleCloseEditProduct();
       await Promise.all([
@@ -820,7 +868,10 @@ export default function Stocks() {
   ];
 
   const progressData = stockDetails.map((item) => {
-    const full = Math.max(Number(item.systemStock || 0), 0);
+    const full = Math.max(
+      Number(item.closingStock ?? item.physicalClosing ?? 0),
+      0,
+    );
     const empty = Math.max(
       Number(item.emptyPhysical ?? item.emptyCylinders ?? 0),
       0,
@@ -2262,7 +2313,7 @@ export default function Stocks() {
                   fontWeight={700}
                   color="text.secondary"
                 >
-                  Physical Opening Stock
+                  Physical Stock (Available)
                 </Typography>
                 <TextField
                   size="small"
