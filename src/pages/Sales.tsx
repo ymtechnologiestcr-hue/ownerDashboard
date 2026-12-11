@@ -41,8 +41,20 @@ export default function Sales() {
   const [data, setData] = useState<any>({
     domestic: { items: [], totals: { totalQty: 0, totalTaxable: 0, totalCgst: 0, totalSgst: 0, totalAmount: 0 } },
     commercial: { items: [], totals: { totalQty: 0, totalTaxable: 0, totalCgst: 0, totalSgst: 0, totalAmount: 0 } },
-    online: { items: [], totals: { totalQty: 0, totalAmount: 0 } },
-    credit: { items: [], totals: { totalQty: 0, totalAmount: 0, totalReceived: 0, totalPending: 0 } },
+    online: { items: [], totals: { totalQty: 0, totalGst: 0, totalAmount: 0 } },
+    credit: {
+      items: [],
+      totals: {
+        totalQty: 0,
+        totalDeliveredStock: 0,
+        totalEmptyStock: 0,
+        totalInHandStock: 0,
+        totalGst: 0,
+        totalAmount: 0,
+        totalReceived: 0,
+        totalPending: 0,
+      },
+    },
   });
 
   const fetchData = async () => {
@@ -101,21 +113,96 @@ export default function Sales() {
     // Online Sheet
     sheets.push({
       sheetName: "Online Sales",
-      headers: ["Date", "Voucher / Txn Number", "Delivery Boy Name", "Customer Name", "Consumer Number", "Item Name", "Quantity", "Payment Mode", "Total Amount", "Payment Status"],
+      headers: ["Date", "Voucher / Txn Number", "Delivery Boy Name", "Customer Name", "Consumer Number", "Item Name", "Quantity", "GST (%)", "GST Amount (₹)", "Payment Mode", "Total Amount", "Payment Status"],
       data: data.online.items.map((i: any) => [
-        i.date, i.voucherNumber, i.deliveryBoyName, i.customerName, i.consumerNumber, i.itemName, i.quantity, i.paymentMode, i.totalAmount.toFixed(2), i.paymentStatus
+        i.date,
+        i.voucherNumber,
+        i.deliveryBoyName,
+        i.customerName,
+        i.consumerNumber,
+        i.itemName,
+        i.quantity,
+        `${i.gstRate ?? 5}%`,
+        Number(i.gstAmount || 0).toFixed(2),
+        i.paymentMode,
+        i.totalAmount.toFixed(2),
+        i.paymentStatus,
       ]),
-      totals: ["TOTALS", "", "", "", "", "", data.online.totals.totalQty, "", data.online.totals.totalAmount.toFixed(2), ""]
+      totals: [
+        "TOTALS",
+        "",
+        "",
+        "",
+        "",
+        "",
+        data.online.totals.totalQty,
+        "",
+        Number(data.online.totals.totalGst || 0).toFixed(2),
+        "",
+        data.online.totals.totalAmount.toFixed(2),
+        "",
+      ],
     });
 
     // Credit Sheet
     sheets.push({
       sheetName: "Credit Sales",
-      headers: ["Date", "Voucher Number", "Delivery Boy Name", "Customer Name", "Consumer Number", "Item Name", "Refill Quantity", "Empty Cylinder Returned", "Total Sales Amount", "Amount Received", "Pending Amount", "Credit Status"],
-      data: data.credit.items.map((i: any) => [
-        i.date, i.voucherNumber, i.deliveryBoyName, i.customerName, i.consumerNumber, i.itemName, i.refillQuantity, i.emptyCylinderReturned, i.totalSalesAmount.toFixed(2), i.amountReceived.toFixed(2), i.pendingAmount.toFixed(2), i.creditStatus
-      ]),
-      totals: ["TOTALS", "", "", "", "", "", data.credit.totals.totalQty, "", data.credit.totals.totalAmount.toFixed(2), data.credit.totals.totalReceived.toFixed(2), data.credit.totals.totalPending.toFixed(2), ""]
+      headers: [
+        "Date",
+        "Voucher Number",
+        "Delivery Boy Name",
+        "Customer Name",
+        "Consumer Number",
+        "Item Name",
+        "Delivered Stock",
+        "Empty Stock",
+        "In-Hand Stock",
+        "GST (%)",
+        "GST Amount (₹)",
+        "Total Sales Amount",
+        "Amount Received",
+        "Pending Amount",
+        "Credit Status",
+      ],
+      data: data.credit.items.map((i: any) => {
+        const delivered = Number(i.deliveredStock ?? i.refillQuantity ?? 0);
+        const empty = Number(i.emptyStock ?? i.emptyCylinderReturned ?? 0);
+        const inHand = Number(i.inHandStock ?? Math.max(delivered - empty, 0));
+        return [
+          i.date,
+          i.voucherNumber,
+          i.deliveryBoyName,
+          i.customerName,
+          i.consumerNumber,
+          i.itemName,
+          delivered,
+          empty,
+          inHand,
+          `${i.gstRate ?? 5}%`,
+          Number(i.gstAmount || 0).toFixed(2),
+          i.totalSalesAmount.toFixed(2),
+          i.amountReceived.toFixed(2),
+          i.pendingAmount.toFixed(2),
+          i.creditStatus,
+        ];
+      }),
+      totals: [
+        "TOTALS",
+        "",
+        "",
+        "",
+        "",
+        "",
+        data.credit.totals.totalDeliveredStock ?? data.credit.totals.totalQty,
+        data.credit.totals.totalEmptyStock ?? 0,
+        data.credit.totals.totalInHandStock ?? 0,
+        "",
+        Number(data.credit.totals.totalGst || 0).toFixed(2),
+        data.credit.totals.totalAmount.toFixed(2),
+        data.credit.totals.totalReceived.toFixed(2),
+        data.credit.totals.totalPending.toFixed(2),
+        "",
+      ],
     });
 
     exportToExcel({ filename: `Owner_Sales_Report_${todayStr}.xlsx`, sheets });
@@ -143,18 +230,77 @@ export default function Sales() {
       totals = ["TOTALS", "", "", "", "", data.commercial.totals.totalQty, "", `₹${data.commercial.totals.totalTaxable.toFixed(2)}`, `₹${data.commercial.totals.totalCgst.toFixed(2)}`, `₹${data.commercial.totals.totalSgst.toFixed(2)}`, `₹${data.commercial.totals.totalAmount.toFixed(2)}`];
     } else if (activeTab === "online") {
       title = "Online Sales Report – Customer Direct";
-      headers = ["Date", "Voucher / Txn", "Delivery Boy", "Customer", "Consumer No", "Item Name", "Qty", "Payment Mode", "Total Amount", "Status"];
+      headers = ["Date", "Voucher / Txn", "Delivery Boy", "Customer", "Consumer No", "Item Name", "Qty", "GST", "GST Amt", "Payment Mode", "Total Amount", "Status"];
       rows = data.online.items.map((i: any) => [
-        i.date, i.voucherNumber, i.deliveryBoyName, i.customerName, i.consumerNumber, i.itemName, i.quantity, i.paymentMode, `₹${i.totalAmount.toFixed(2)}`, i.paymentStatus
+        i.date,
+        i.voucherNumber,
+        i.deliveryBoyName,
+        i.customerName,
+        i.consumerNumber,
+        i.itemName,
+        i.quantity,
+        `${i.gstRate ?? 5}%`,
+        `₹${Number(i.gstAmount || 0).toFixed(2)}`,
+        i.paymentMode,
+        `₹${i.totalAmount.toFixed(2)}`,
+        i.paymentStatus,
       ]);
-      totals = ["TOTALS", "", "", "", "", "", data.online.totals.totalQty, "", `₹${data.online.totals.totalAmount.toFixed(2)}`, ""];
+      totals = [
+        "TOTALS",
+        "",
+        "",
+        "",
+        "",
+        "",
+        data.online.totals.totalQty,
+        "",
+        `₹${Number(data.online.totals.totalGst || 0).toFixed(2)}`,
+        "",
+        `₹${data.online.totals.totalAmount.toFixed(2)}`,
+        "",
+      ];
     } else {
       title = "Credit Sales Report – Delivery Agent";
-      headers = ["Date", "Voucher No", "Delivery Boy", "Customer", "Consumer No", "Item Name", "Refill Qty", "Empty Ret", "Total Sales", "Received", "Pending", "Status"];
-      rows = data.credit.items.map((i: any) => [
-        i.date, i.voucherNumber, i.deliveryBoyName, i.customerName, i.consumerNumber, i.itemName, i.refillQuantity, i.emptyCylinderReturned, `₹${i.totalSalesAmount.toFixed(2)}`, `₹${i.amountReceived.toFixed(2)}`, `₹${i.pendingAmount.toFixed(2)}`, i.creditStatus
-      ]);
-      totals = ["TOTALS", "", "", "", "", "", data.credit.totals.totalQty, "", `₹${data.credit.totals.totalAmount.toFixed(2)}`, `₹${data.credit.totals.totalReceived.toFixed(2)}`, `₹${data.credit.totals.totalPending.toFixed(2)}`, ""];
+      headers = ["Date", "Voucher No", "Delivery Boy", "Customer", "Consumer No", "Item Name", "Delivered", "Empty", "In-Hand", "GST", "GST Amt", "Total Sales", "Received", "Pending", "Status"];
+      rows = data.credit.items.map((i: any) => {
+        const delivered = Number(i.deliveredStock ?? i.refillQuantity ?? 0);
+        const empty = Number(i.emptyStock ?? i.emptyCylinderReturned ?? 0);
+        const inHand = Number(i.inHandStock ?? Math.max(delivered - empty, 0));
+        return [
+          i.date,
+          i.voucherNumber,
+          i.deliveryBoyName,
+          i.customerName,
+          i.consumerNumber,
+          i.itemName,
+          delivered,
+          empty,
+          inHand,
+          `${i.gstRate ?? 5}%`,
+          `₹${Number(i.gstAmount || 0).toFixed(2)}`,
+          `₹${i.totalSalesAmount.toFixed(2)}`,
+          `₹${i.amountReceived.toFixed(2)}`,
+          `₹${i.pendingAmount.toFixed(2)}`,
+          i.creditStatus,
+        ];
+      });
+      totals = [
+        "TOTALS",
+        "",
+        "",
+        "",
+        "",
+        "",
+        data.credit.totals.totalDeliveredStock ?? data.credit.totals.totalQty,
+        data.credit.totals.totalEmptyStock ?? 0,
+        data.credit.totals.totalInHandStock ?? 0,
+        "",
+        `₹${Number(data.credit.totals.totalGst || 0).toFixed(2)}`,
+        `₹${data.credit.totals.totalAmount.toFixed(2)}`,
+        `₹${data.credit.totals.totalReceived.toFixed(2)}`,
+        `₹${data.credit.totals.totalPending.toFixed(2)}`,
+        "",
+      ];
     }
 
     exportToPdf({
@@ -501,6 +647,7 @@ export default function Sales() {
                     <th style={{ padding: "10px 12px" }}>Consumer Number</th>
                     <th style={{ padding: "10px 12px" }}>Item Name</th>
                     <th style={{ padding: "10px 12px", textAlign: "right" }}>Quantity</th>
+                    <th style={{ padding: "10px 12px", textAlign: "right" }}>GST</th>
                     <th style={{ padding: "10px 12px" }}>Payment Mode / Channel</th>
                     <th style={{ padding: "10px 12px", textAlign: "right" }}>Total Amount</th>
                     <th style={{ padding: "10px 12px" }}>Payment Status</th>
@@ -509,7 +656,7 @@ export default function Sales() {
                 <tbody>
                   {data.online.items.length === 0 ? (
                     <tr>
-                      <td colSpan={10} style={{ textAlign: "center", padding: "24px", color: "#64748b" }}>
+                      <td colSpan={11} style={{ textAlign: "center", padding: "24px", color: "#64748b" }}>
                         No direct online sales found for the selected filter.
                       </td>
                     </tr>
@@ -523,6 +670,12 @@ export default function Sales() {
                         <td style={{ padding: "10px 12px" }}>{row.consumerNumber}</td>
                         <td style={{ padding: "10px 12px" }}>{row.itemName}</td>
                         <td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 600 }}>{row.quantity}</td>
+                        <td style={{ padding: "10px 12px", textAlign: "right" }}>
+                          <Box fontWeight={600}>{formatCurrency(row.gstAmount || 0)}</Box>
+                          <Typography variant="caption" color="text.secondary">
+                            {row.gstRate ?? 5}%
+                          </Typography>
+                        </td>
                         <td style={{ padding: "10px 12px" }}>
                           <Chip label={row.paymentMode} size="small" sx={{ bgcolor: "#e0e7ff", color: "#3730a3", fontWeight: 600 }} />
                         </td>
@@ -537,6 +690,7 @@ export default function Sales() {
                     <tr style={{ background: "#f8fafc", fontWeight: 700, borderTop: "2px solid #cbd5e1" }}>
                       <td colSpan={6} style={{ padding: "12px" }}>TOTALS</td>
                       <td style={{ padding: "12px", textAlign: "right" }}>{data.online.totals.totalQty}</td>
+                      <td style={{ padding: "12px", textAlign: "right" }}>{formatCurrency(data.online.totals.totalGst || 0)}</td>
                       <td style={{ padding: "12px" }}>-</td>
                       <td style={{ padding: "12px", textAlign: "right", color: "#0f172a" }}>{formatCurrency(data.online.totals.totalAmount)}</td>
                       <td style={{ padding: "12px" }}>-</td>
@@ -557,8 +711,10 @@ export default function Sales() {
                     <th style={{ padding: "10px 12px" }}>Customer Name</th>
                     <th style={{ padding: "10px 12px" }}>Consumer Number</th>
                     <th style={{ padding: "10px 12px" }}>Item Name</th>
-                    <th style={{ padding: "10px 12px", textAlign: "right" }}>Refill Qty</th>
-                    <th style={{ padding: "10px 12px", textAlign: "right" }}>Empty Returned</th>
+                    <th style={{ padding: "10px 12px", textAlign: "right" }}>Delivered Stock</th>
+                    <th style={{ padding: "10px 12px", textAlign: "right" }}>Empty Stock</th>
+                    <th style={{ padding: "10px 12px", textAlign: "right" }}>In-Hand Stock</th>
+                    <th style={{ padding: "10px 12px", textAlign: "right" }}>GST</th>
                     <th style={{ padding: "10px 12px", textAlign: "right" }}>Total Sales Amount</th>
                     <th style={{ padding: "10px 12px", textAlign: "right" }}>Amount Received</th>
                     <th style={{ padding: "10px 12px", textAlign: "right" }}>Pending Amount</th>
@@ -568,7 +724,7 @@ export default function Sales() {
                 <tbody>
                   {data.credit.items.length === 0 ? (
                     <tr>
-                      <td colSpan={12} style={{ textAlign: "center", padding: "24px", color: "#64748b" }}>
+                      <td colSpan={15} style={{ textAlign: "center", padding: "24px", color: "#64748b" }}>
                         No credit sales recorded for the selected filter.
                       </td>
                     </tr>
@@ -576,6 +732,9 @@ export default function Sales() {
                     data.credit.items.map((row: any, idx: number) => {
                       const isPaid = row.creditStatus === "Paid";
                       const isPartial = row.creditStatus === "Partially Paid";
+                      const delivered = Number(row.deliveredStock ?? row.refillQuantity ?? 0);
+                      const empty = Number(row.emptyStock ?? row.emptyCylinderReturned ?? 0);
+                      const inHand = Number(row.inHandStock ?? Math.max(delivered - empty, 0));
 
                       return (
                         <tr key={idx} style={{ borderBottom: "1px solid #f1f5f9" }}>
@@ -585,8 +744,15 @@ export default function Sales() {
                           <td style={{ padding: "10px 12px", fontWeight: 600, color: "#0f172a" }}>{row.customerName}</td>
                           <td style={{ padding: "10px 12px" }}>{row.consumerNumber}</td>
                           <td style={{ padding: "10px 12px" }}>{row.itemName}</td>
-                          <td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 600 }}>{row.refillQuantity}</td>
-                          <td style={{ padding: "10px 12px", textAlign: "right" }}>{row.emptyCylinderReturned}</td>
+                          <td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 600 }}>{delivered}</td>
+                          <td style={{ padding: "10px 12px", textAlign: "right" }}>{empty}</td>
+                          <td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 700, color: inHand > 0 ? "#c2410c" : "#15803d" }}>{inHand}</td>
+                          <td style={{ padding: "10px 12px", textAlign: "right" }}>
+                            <Box fontWeight={600}>{formatCurrency(row.gstAmount || 0)}</Box>
+                            <Typography variant="caption" color="text.secondary">
+                              {row.gstRate ?? 5}%
+                            </Typography>
+                          </td>
                           <td style={{ padding: "10px 12px", textAlign: "right", fontWeight: 700 }}>{formatCurrency(row.totalSalesAmount)}</td>
                           <td style={{ padding: "10px 12px", textAlign: "right", color: "#16a34a", fontWeight: 600 }}>{formatCurrency(row.amountReceived)}</td>
                           <td style={{ padding: "10px 12px", textAlign: "right", color: "#dc2626", fontWeight: 700 }}>{formatCurrency(row.pendingAmount)}</td>
@@ -608,8 +774,10 @@ export default function Sales() {
                   {data.credit.items.length > 0 && (
                     <tr style={{ background: "#f8fafc", fontWeight: 700, borderTop: "2px solid #cbd5e1" }}>
                       <td colSpan={6} style={{ padding: "12px" }}>TOTALS</td>
-                      <td style={{ padding: "12px", textAlign: "right" }}>{data.credit.totals.totalQty}</td>
-                      <td style={{ padding: "12px" }}>-</td>
+                      <td style={{ padding: "12px", textAlign: "right" }}>{data.credit.totals.totalDeliveredStock ?? data.credit.totals.totalQty}</td>
+                      <td style={{ padding: "12px", textAlign: "right" }}>{data.credit.totals.totalEmptyStock ?? 0}</td>
+                      <td style={{ padding: "12px", textAlign: "right", color: "#c2410c" }}>{data.credit.totals.totalInHandStock ?? 0}</td>
+                      <td style={{ padding: "12px", textAlign: "right" }}>{formatCurrency(data.credit.totals.totalGst || 0)}</td>
                       <td style={{ padding: "12px", textAlign: "right" }}>{formatCurrency(data.credit.totals.totalAmount)}</td>
                       <td style={{ padding: "12px", textAlign: "right", color: "#16a34a" }}>{formatCurrency(data.credit.totals.totalReceived)}</td>
                       <td style={{ padding: "12px", textAlign: "right", color: "#dc2626" }}>{formatCurrency(data.credit.totals.totalPending)}</td>

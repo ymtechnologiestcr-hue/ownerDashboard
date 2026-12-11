@@ -63,6 +63,7 @@ export interface PdfExportOptions {
   title?: string;
   subtitle?: string;
   dateRange?: string;
+  agencyName?: string;
   headers: string[];
   data: (string | number | null | undefined)[][];
   totals?: (string | number | null | undefined)[];
@@ -70,11 +71,31 @@ export interface PdfExportOptions {
   notes?: string;
 }
 
+function resolveOwnerAgencyName(explicitName?: string): string {
+  if (explicitName && explicitName.trim()) {
+    return explicitName.trim();
+  }
+  try {
+    const raw = typeof window !== "undefined" ? localStorage.getItem("user") : null;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const name = parsed?.agency_name || parsed?.company_name || parsed?.agencyName;
+      if (name && String(name).trim()) {
+        return String(name).trim();
+      }
+    }
+  } catch {
+    // Ignore storage read error cleanly
+  }
+  return "Gas Agency";
+}
+
 export function exportToPdf({
   filename = "report.pdf",
   title = "Report",
   subtitle = "Owner Dashboard Official Report",
   dateRange = "",
+  agencyName = undefined,
   headers = [],
   data = [],
   totals = undefined,
@@ -88,42 +109,48 @@ export function exportToPdf({
     });
 
     const pageWidth = doc.internal.pageSize.getWidth();
+    const resolvedAgencyName = resolveOwnerAgencyName(agencyName);
 
-    // Brand Header
-    doc.setFillColor(15, 28, 52); // #0f1c34 deep navy
-    doc.rect(0, 0, pageWidth, 55, "F");
+    // Rich colorful brand header (Indigo gradient feel + vibrant cyan/amber accent bar)
+    doc.setFillColor(30, 58, 138); // #1e3a8a royal blue
+    doc.rect(0, 0, pageWidth, 56, "F");
+    doc.setFillColor(14, 165, 233); // #0ea5e9 sky cyan accent strip
+    doc.rect(0, 56, pageWidth, 4, "F");
 
     doc.setFont("helvetica", "bold");
     doc.setFontSize(14);
     doc.setTextColor(255, 255, 255);
-    doc.text("SURAJ GAS AGENCY - OWNER DASHBOARD", 30, 25);
+    doc.text(`${resolvedAgencyName.toUpperCase()} — OWNER DASHBOARD`, 30, 26);
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
-    doc.setTextColor(180, 200, 230);
-    doc.text(subtitle, 30, 42);
+    doc.setTextColor(224, 242, 254);
+    doc.text(subtitle, 30, 44);
 
     const generatedOn = new Date().toLocaleString("en-IN", {
       timeZone: "Asia/Kolkata",
       dateStyle: "medium",
       timeStyle: "short",
     });
-    doc.text(`Generated: ${generatedOn}`, pageWidth - 30, 42, { align: "right" });
+    doc.text(`Generated: ${generatedOn}`, pageWidth - 30, 44, { align: "right" });
 
-    // Title & Filter sub-bar
+    // Title & colorful period badge
     doc.setFont("helvetica", "bold");
     doc.setFontSize(14);
-    doc.setTextColor(20, 30, 45);
-    doc.text(title, 30, 80);
+    doc.setTextColor(30, 58, 138);
+    doc.text(title, 30, 82);
 
     if (dateRange) {
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(10);
-      doc.setTextColor(100, 116, 139);
-      doc.text(`Period: ${dateRange}`, 30, 95);
+      doc.setFillColor(236, 253, 245); // soft emerald pill
+      doc.setDrawColor(16, 185, 129);
+      doc.roundedRect(30, 90, Math.min(260, pageWidth - 60), 18, 4, 4, "FD");
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      doc.setTextColor(4, 120, 87);
+      doc.text(`Period: ${dateRange}`, 38, 102);
     }
 
-    const startY = dateRange ? 110 : 95;
+    const startY = dateRange ? 118 : 98;
 
     // Convert data to string[][] for autoTable
     const bodyRows: string[][] = data.map((row) =>
@@ -139,7 +166,7 @@ export function exportToPdf({
       body: bodyRows,
       theme: "grid",
       headStyles: {
-        fillColor: [24, 43, 73],
+        fillColor: [37, 99, 235], // vibrant cobalt blue #2563eb
         textColor: [255, 255, 255],
         fontSize: 8,
         fontStyle: "bold",
@@ -147,18 +174,32 @@ export function exportToPdf({
       },
       styles: {
         fontSize: 8,
-        cellPadding: 4,
+        cellPadding: 4.5,
         overflow: "linebreak",
+        textColor: [30, 41, 59],
+        lineColor: [203, 213, 225],
       },
       alternateRowStyles: {
-        fillColor: [248, 250, 252],
+        fillColor: [239, 246, 255], // subtle cool sky tint
       },
       didParseCell: (hookData) => {
-        // Highlight totals row
         if (totals && hookData.section === "body" && hookData.row.index === bodyRows.length - 1) {
           hookData.cell.styles.fontStyle = "bold";
-          hookData.cell.styles.fillColor = [226, 232, 240];
-          hookData.cell.styles.textColor = [15, 23, 42];
+          hookData.cell.styles.fillColor = [219, 234, 254]; // highlighted total band
+          hookData.cell.styles.textColor = [30, 58, 138];
+          return;
+        }
+        if (hookData.section === "body") {
+          const textVal = String(hookData.cell.text?.[0] || "").trim().toUpperCase();
+          if (["PAID", "COMPLETED", "APPROVED", "SETTLED", "ONLINE", "UPI"].includes(textVal)) {
+            hookData.cell.styles.textColor = [21, 128, 61];
+            hookData.cell.styles.fillColor = [220, 252, 231];
+            hookData.cell.styles.fontStyle = "bold";
+          } else if (["PENDING", "UNPAID", "PARTIALLY PAID"].includes(textVal)) {
+            hookData.cell.styles.textColor = [180, 83, 9];
+            hookData.cell.styles.fillColor = [254, 243, 199];
+            hookData.cell.styles.fontStyle = "bold";
+          }
         }
       },
       margin: { left: 30, right: 30 },

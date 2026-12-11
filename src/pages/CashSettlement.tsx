@@ -177,11 +177,16 @@ export default function CashSettlement() {
     } else {
       sheets.push({
         sheetName: "Credit Sales",
-        headers: ["Date", "Voucher Number", "Delivery Boy", "Customer Name", "Consumer Number", "Item Name", "Quantity", "Taxable Value (₹)", "CGST (₹)", "SGST (₹)", "Total Amount (₹)", "Pending (₹)", "Status"],
-        data: creditSales.map((c) => [
-          c.date, c.voucherNumber, c.deliveryBoy, c.customerName, c.consumerNumber, c.itemName, c.quantity, c.taxableValue.toFixed(2), c.cgst.toFixed(2), c.sgst.toFixed(2), c.totalAmount.toFixed(2), c.pending.toFixed(2), c.status
-        ]),
-        totals: ["TOTALS", "", "", "", "", "", "", "", "", "", creditSummary.totalCreditSales.toFixed(2), creditSummary.totalPending.toFixed(2), ""],
+        headers: ["Date", "Voucher Number", "Delivery Boy", "Customer Name", "Consumer Number", "Item Name", "Delivered Stock", "Empty Stock", "In-Hand Stock", "GST (%)", "Taxable Value (₹)", "CGST (₹)", "SGST (₹)", "Total Amount (₹)", "Pending (₹)", "Status"],
+        data: creditSales.map((c) => {
+          const delivered = Number(c.deliveredStock ?? c.quantity ?? 0);
+          const empty = Number(c.emptyStock ?? 0);
+          const inHand = Number(c.inHandStock ?? Math.max(delivered - empty, 0));
+          return [
+            c.date, c.voucherNumber, c.deliveryBoy, c.customerName, c.consumerNumber, c.itemName, delivered, empty, inHand, `${c.gstRate ?? 5}%`, c.taxableValue.toFixed(2), c.cgst.toFixed(2), c.sgst.toFixed(2), c.totalAmount.toFixed(2), c.pending.toFixed(2), c.status
+          ];
+        }),
+        totals: ["TOTALS", "", "", "", "", "", "", "", "", "", "", "", "", creditSummary.totalCreditSales.toFixed(2), creditSummary.totalPending.toFixed(2), ""],
       });
     }
     exportToExcel({ filename: `Settlement_${activeTab}_${todayStr}.xlsx`, sheets });
@@ -205,11 +210,16 @@ export default function CashSettlement() {
         title: "Customer Credit Sales Report",
         subtitle: "Individual Invoice Tracking, GST & Pending Balances",
         dateRange: startDate && endDate ? `${startDate} to ${endDate}` : "All Time",
-        headers: ["Date", "Voucher No", "Delivery Boy", "Customer", "Item", "Qty", "Taxable", "CGST", "SGST", "Total", "Pending", "Status"],
-        data: creditSales.map((c) => [
-          c.date, c.voucherNumber, c.deliveryBoy, c.customerName, c.itemName, c.quantity, `₹${c.taxableValue.toFixed(2)}`, `₹${c.cgst.toFixed(2)}`, `₹${c.sgst.toFixed(2)}`, `₹${c.totalAmount.toFixed(2)}`, `₹${c.pending.toFixed(2)}`, c.status
-        ]),
-        totals: ["TOTALS", "", "", "", "", "", "", "", "", `₹${creditSummary.totalCreditSales.toFixed(2)}`, `₹${creditSummary.totalPending.toFixed(2)}`, ""],
+        headers: ["Date", "Voucher No", "Delivery Boy", "Customer", "Item", "Delivered", "Empty", "In-Hand", "GST", "Taxable", "CGST", "SGST", "Total", "Pending", "Status"],
+        data: creditSales.map((c) => {
+          const delivered = Number(c.deliveredStock ?? c.quantity ?? 0);
+          const empty = Number(c.emptyStock ?? 0);
+          const inHand = Number(c.inHandStock ?? Math.max(delivered - empty, 0));
+          return [
+            c.date, c.voucherNumber, c.deliveryBoy, c.customerName, c.itemName, delivered, empty, inHand, `${c.gstRate ?? 5}%`, `₹${c.taxableValue.toFixed(2)}`, `₹${c.cgst.toFixed(2)}`, `₹${c.sgst.toFixed(2)}`, `₹${c.totalAmount.toFixed(2)}`, `₹${c.pending.toFixed(2)}`, c.status
+          ];
+        }),
+        totals: ["TOTALS", "", "", "", "", "", "", "", "", "", "", "", `₹${creditSummary.totalCreditSales.toFixed(2)}`, `₹${creditSummary.totalPending.toFixed(2)}`, ""],
         orientation: "landscape",
       });
     }
@@ -453,7 +463,10 @@ export default function CashSettlement() {
                     <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Customer Name</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Consumer No</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: "#475569" }}>Item Name</TableCell>
-                    <TableCell sx={{ fontWeight: 700, color: "#475569", textAlign: "right" }}>Qty</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: "#475569", textAlign: "right" }}>Delivered</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: "#475569", textAlign: "right" }}>Empty</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: "#475569", textAlign: "right" }}>In-Hand</TableCell>
+                    <TableCell sx={{ fontWeight: 700, color: "#475569", textAlign: "right" }}>GST</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: "#475569", textAlign: "right" }}>Taxable</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: "#475569", textAlign: "right" }}>CGST</TableCell>
                     <TableCell sx={{ fontWeight: 700, color: "#475569", textAlign: "right" }}>SGST</TableCell>
@@ -466,7 +479,7 @@ export default function CashSettlement() {
                 <TableBody>
                   {creditSales.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={14} align="center" sx={{ py: 4, color: "#64748b" }}>
+                      <TableCell colSpan={17} align="center" sx={{ py: 4, color: "#64748b" }}>
                         No pending credit sales found.
                       </TableCell>
                     </TableRow>
@@ -474,6 +487,9 @@ export default function CashSettlement() {
                     creditSales.map((c, idx) => {
                       const isPaid = c.status === "Paid";
                       const isPartial = c.status === "Partially Paid";
+                      const delivered = Number(c.deliveredStock ?? c.quantity ?? 0);
+                      const empty = Number(c.emptyStock ?? 0);
+                      const inHand = Number(c.inHandStock ?? Math.max(delivered - empty, 0));
 
                       return (
                         <TableRow key={idx} hover>
@@ -483,7 +499,10 @@ export default function CashSettlement() {
                           <TableCell sx={{ fontWeight: 600 }}>{c.customerName}</TableCell>
                           <TableCell>{c.consumerNumber}</TableCell>
                           <TableCell>{c.itemName}</TableCell>
-                          <TableCell align="right" sx={{ fontWeight: 600 }}>{c.quantity}</TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 600 }}>{delivered}</TableCell>
+                          <TableCell align="right">{empty}</TableCell>
+                          <TableCell align="right" sx={{ fontWeight: 700, color: inHand > 0 ? "#c2410c" : "#15803d" }}>{inHand}</TableCell>
+                          <TableCell align="right">{c.gstRate ?? 5}%</TableCell>
                           <TableCell align="right">{formatCurrency(c.taxableValue)}</TableCell>
                           <TableCell align="right">{formatCurrency(c.cgst)}</TableCell>
                           <TableCell align="right">{formatCurrency(c.sgst)}</TableCell>
