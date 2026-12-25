@@ -17,6 +17,8 @@ import {
   Divider,
   IconButton,
   Tooltip,
+  Checkbox,
+  FormControlLabel,
 } from "@mui/material";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import AddIcon from "@mui/icons-material/Add";
@@ -42,6 +44,7 @@ type StockRow = {
   product_price?: number | null;
   category_id?: number | null;
   category_name?: string;
+  is_office_only?: boolean;
   category: string;
   opening: number;
   sales: number;
@@ -259,11 +262,13 @@ const updateStockProduct = async (
     stockAreaId?: number;
     price?: number | null;
     openingStock?: number | null;
+    physicalStock?: number | null;
     systemStock?: number | null;
     emptyPhysical?: number | null;
     systemEmptyStock?: number | null;
     emptyQuantity?: number | null;
     systemEmptyQuantity?: number | null;
+    isOfficeOnly?: boolean;
   },
 ) => {
   const res = await axios.put(`/owner/stocks/products/${productId}`, payload);
@@ -345,6 +350,7 @@ export default function Stocks() {
   } | null>(null);
   const [isEditSaving, setIsEditSaving] = useState(false);
   const [editError, setEditError] = useState("");
+  const [editIsOfficeOnly, setEditIsOfficeOnly] = useState(false);
 
   const [deletingProduct, setDeletingProduct] = useState<StockRow | null>(null);
   const [isDeleteSaving, setIsDeleteSaving] = useState(false);
@@ -700,6 +706,12 @@ export default function Stocks() {
       emptyPhysical: emptyPhysStr,
       emptySystem: emptySysStr,
     });
+    setEditIsOfficeOnly(
+      Boolean(row.is_office_only) ||
+        ["NFRA", "NFR"].includes(
+          String(row.category_name || "").trim().toUpperCase(),
+        ),
+    );
     setEditError("");
   };
 
@@ -751,6 +763,7 @@ export default function Stocks() {
         name: editProductName.trim(),
         type: editProductType,
         categoryName: editCategoryName.trim(),
+        isOfficeOnly: editIsOfficeOnly,
         ...(filters.stockAreaId
           ? { stockAreaId: Number(filters.stockAreaId) }
           : {}),
@@ -2235,7 +2248,13 @@ export default function Stocks() {
                   size="small"
                   fullWidth
                   value={editCategoryName}
-                  onChange={(e) => setEditCategoryName(e.target.value)}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setEditCategoryName(nextVal);
+                    if (["NFRA", "NFR"].includes(nextVal.trim().toUpperCase())) {
+                      setEditIsOfficeOnly(true);
+                    }
+                  }}
                   sx={{ mt: 0.4 }}
                 />
               </Box>
@@ -2383,6 +2402,21 @@ export default function Stocks() {
                 />
               </Box>
             </Box>
+
+            <FormControlLabel
+              control={
+                <Checkbox
+                  size="small"
+                  checked={editIsOfficeOnly}
+                  onChange={(e) => setEditIsOfficeOnly(e.target.checked)}
+                />
+              }
+              label={
+                <Typography variant="caption" color="text.secondary" fontWeight={600}>
+                  Office-Only Stock (e.g. NFRA — hidden from Godown Manager &amp; Purchase Driver)
+                </Typography>
+              }
+            />
 
             {editError && (
               <Typography variant="caption" color="error" sx={{ mt: 0.5 }}>

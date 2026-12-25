@@ -30,12 +30,14 @@ import LocalShippingOutlinedIcon from "@mui/icons-material/LocalShippingOutlined
 import TrendingUpOutlinedIcon from "@mui/icons-material/TrendingUpOutlined";
 import ReportProblemOutlinedIcon from "@mui/icons-material/ReportProblemOutlined";
 import AccountBalanceWalletOutlinedIcon from "@mui/icons-material/AccountBalanceWalletOutlined";
+import BuildOutlinedIcon from "@mui/icons-material/BuildOutlined";
+import AccountBalanceOutlinedIcon from "@mui/icons-material/AccountBalanceOutlined";
 import axios from "../utils/axiosInstance";
 import { exportToExcel, exportToPdf } from "../utils/reportExportUtils";
 
 export default function Reports() {
   const [activeTab, setActiveTab] = useState<
-    "dailySales" | "stock" | "driver" | "pnl" | "complaints" | "cashFlow"
+    "dailySales" | "stock" | "driver" | "pnl" | "complaints" | "cashFlow" | "defective" | "deposits"
   >("dailySales");
 
   const [loading, setLoading] = useState(false);
@@ -93,6 +95,14 @@ export default function Reports() {
     outflows: {},
     paymentModeSummary: {},
   });
+  const [defectiveData, setDefectiveData] = useState<any>({
+    rows: [],
+    summary: { totalRecords: 0 },
+  });
+  const [depositsData, setDepositsData] = useState<any>({
+    rows: [],
+    summary: { totalDepositIn: 0, totalDepositOut: 0, netDeposit: 0, totalRecords: 0 },
+  });
 
   const formatCurrency = (val: number) =>
     `₹${Number(val || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -141,6 +151,22 @@ export default function Reports() {
       } else if (activeTab === "cashFlow") {
         const res = await axios.get("/owner/reports/cash-flow", { params });
         if (res.data?.success) setCashFlowData(res.data.data);
+      } else if (activeTab === "defective") {
+        const res = await axios.get("/owner/reports/defective-cylinders", { params });
+        if (res.data?.success) {
+          setDefectiveData({
+            rows: res.data.data?.rows || [],
+            summary: res.data.data?.summary || { totalRecords: 0 },
+          });
+        }
+      } else if (activeTab === "deposits") {
+        const res = await axios.get("/owner/reports/deposits", { params });
+        if (res.data?.success) {
+          setDepositsData({
+            rows: res.data.data?.rows || [],
+            summary: res.data.data?.summary || { totalDepositIn: 0, totalDepositOut: 0, netDeposit: 0, totalRecords: 0 },
+          });
+        }
       }
     } catch (err) {
       console.error("Fetch report error:", err);
@@ -448,6 +474,66 @@ export default function Reports() {
           ],
         ],
       });
+    } else if (activeTab === "defective") {
+      sheets.push({
+        sheetName: "Defective Cylinders",
+        headers: [
+          "ID Number",
+          "Assigned Date",
+          "Consumer Name",
+          "Consumer ID",
+          "Assigned To",
+          "Type of Leakage",
+          "Serial Number",
+          "Net Weight (Kg)",
+          "Status",
+        ],
+        data: (defectiveData.rows || []).map((r: any) => [
+          r.idNumber,
+          r.assignedDate,
+          r.consumerName,
+          r.consumerId,
+          r.assignedTo,
+          r.leakageType,
+          r.serialNumber,
+          r.netWeight ?? "-",
+          r.status,
+        ]),
+      });
+    } else if (activeTab === "deposits") {
+      sheets.push({
+        sheetName: "Deposits Report",
+        headers: [
+          "Date",
+          "Consumer Number",
+          "Customer Name",
+          "Type",
+          "Deposit In (₹)",
+          "Deposit Out (₹)",
+          "Status",
+          "Payment Mode",
+        ],
+        data: (depositsData.rows || []).map((r: any) => [
+          r.date,
+          r.consumerNumber,
+          r.customerName,
+          r.sourceType,
+          Number(r.depositIn || 0).toFixed(2),
+          Number(r.depositOut || 0).toFixed(2),
+          r.status,
+          r.paymentMode,
+        ]),
+        totals: [
+          "TOTAL",
+          "",
+          `${depositsData.summary?.totalRecords || 0} records`,
+          "",
+          Number(depositsData.summary?.totalDepositIn || 0).toFixed(2),
+          Number(depositsData.summary?.totalDepositOut || 0).toFixed(2),
+          `Net: ${Number(depositsData.summary?.netDeposit || 0).toFixed(2)}`,
+          "",
+        ],
+      });
     }
 
     exportToExcel({
@@ -638,6 +724,52 @@ export default function Reports() {
           `₹${cashFlowData.closingCashBalance?.toFixed(2) || "0.00"}`,
         ],
       ];
+    } else if (activeTab === "defective") {
+      title = "Defective Cylinders Report";
+      headers = [
+        "ID Number",
+        "Assigned Date",
+        "Consumer Name",
+        "Consumer ID",
+        "Assigned To",
+        "Type of Leakage",
+        "Serial Number",
+        "Net Weight",
+        "Status",
+      ];
+      rows = (defectiveData.rows || []).map((r: any) => [
+        r.idNumber,
+        r.assignedDate,
+        r.consumerName,
+        r.consumerId,
+        r.assignedTo,
+        r.leakageType,
+        r.serialNumber,
+        r.netWeight != null ? `${r.netWeight} kg` : "-",
+        r.status,
+      ]);
+    } else if (activeTab === "deposits") {
+      title = "Deposits Report";
+      headers = [
+        "Date",
+        "Consumer No",
+        "Customer Name",
+        "Type",
+        "Deposit In",
+        "Deposit Out",
+        "Status",
+        "Mode",
+      ];
+      rows = (depositsData.rows || []).map((r: any) => [
+        r.date,
+        r.consumerNumber,
+        r.customerName,
+        r.sourceType,
+        `₹${Number(r.depositIn || 0).toFixed(2)}`,
+        `₹${Number(r.depositOut || 0).toFixed(2)}`,
+        r.status,
+        r.paymentMode,
+      ]);
     }
 
     exportToPdf({
@@ -841,6 +973,18 @@ export default function Reports() {
               icon={<AccountBalanceWalletOutlinedIcon sx={{ fontSize: 18 }} />}
               iconPosition="start"
               label="6. Cash Flow Report"
+            />
+            <Tab
+              value="defective"
+              icon={<BuildOutlinedIcon sx={{ fontSize: 18 }} />}
+              iconPosition="start"
+              label="7. Defective Cylinders Report"
+            />
+            <Tab
+              value="deposits"
+              icon={<AccountBalanceOutlinedIcon sx={{ fontSize: 18 }} />}
+              iconPosition="start"
+              label="8. Deposits Report"
             />
           </Tabs>
         </Box>
@@ -2089,6 +2233,143 @@ export default function Reports() {
                       </Box>
                     </Box>
                   </Box>
+                </Paper>
+              </Box>
+            )}
+
+            {/* ========================================================
+                REPORT 7: DEFECTIVE CYLINDERS REPORT (Req 6.5)
+            ======================================================== */}
+            {activeTab === "defective" && (
+              <Box>
+                <Box display="flex" gap={2} mb={2.5} flexWrap="wrap">
+                  <Card sx={{ p: 2, minWidth: 200, border: "1px solid #fecaca", bgcolor: "#fef2f2", boxShadow: "none" }}>
+                    <Typography variant="caption" color="#991b1b" fontWeight={700}>
+                      Total Defective Cylinders
+                    </Typography>
+                    <Typography variant="h5" fontWeight={800} color="#dc2626">
+                      {defectiveData.summary?.totalRecords || 0}
+                    </Typography>
+                  </Card>
+                </Box>
+                <Paper sx={{ border: "1px solid #e2e8f0", boxShadow: "none", overflowX: "auto" }}>
+                  <Table size="small">
+                    <TableHead sx={{ bgcolor: "#f8fafc" }}>
+                      <TableRow>
+                        <TableCell sx={{ fontWeight: 700 }}>ID Number</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Assigned Date</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Consumer Name</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Consumer ID</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Assigned To</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Type of Leakage</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Serial Number</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }} align="right">Net Weight (kg)</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {(defectiveData.rows || []).length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={9} align="center" sx={{ py: 4, color: "text.secondary" }}>
+                            No defective cylinder records found for the selected period.
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        (defectiveData.rows || []).map((r: any, idx: number) => (
+                          <TableRow key={r.detailId || idx} hover>
+                            <TableCell sx={{ fontWeight: 600 }}>{r.idNumber}</TableCell>
+                            <TableCell>{r.assignedDate}</TableCell>
+                            <TableCell>{r.consumerName}</TableCell>
+                            <TableCell>{r.consumerId}</TableCell>
+                            <TableCell>{r.assignedTo}</TableCell>
+                            <TableCell>
+                              <Chip size="small" label={r.leakageType} color="error" variant="outlined" />
+                            </TableCell>
+                            <TableCell>{r.serialNumber}</TableCell>
+                            <TableCell align="right">{r.netWeight != null ? r.netWeight : "-"}</TableCell>
+                            <TableCell>
+                              <Chip size="small" label={r.status} color={r.status === "Accepted" ? "success" : "default"} />
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </Paper>
+              </Box>
+            )}
+
+            {/* ========================================================
+                REPORT 8: DEPOSITS REPORT (Req 11)
+            ======================================================== */}
+            {activeTab === "deposits" && (
+              <Box>
+                <Box display="grid" gridTemplateColumns={{ xs: "1fr", sm: "repeat(4, 1fr)" }} gap={2} mb={2.5}>
+                  <Card sx={{ p: 2, border: "1px solid #bbf7d0", bgcolor: "#f0fdf4", boxShadow: "none" }}>
+                    <Typography variant="caption" color="#166534" fontWeight={700}>Deposit In (New Connections)</Typography>
+                    <Typography variant="h6" fontWeight={800} color="#15803d">{formatCurrency(depositsData.summary?.totalDepositIn)}</Typography>
+                  </Card>
+                  <Card sx={{ p: 2, border: "1px solid #fecaca", bgcolor: "#fef2f2", boxShadow: "none" }}>
+                    <Typography variant="caption" color="#991b1b" fontWeight={700}>Deposit Out (Transfers)</Typography>
+                    <Typography variant="h6" fontWeight={800} color="#dc2626">{formatCurrency(depositsData.summary?.totalDepositOut)}</Typography>
+                  </Card>
+                  <Card sx={{ p: 2, border: "1px solid #bfdbfe", bgcolor: "#eff6ff", boxShadow: "none" }}>
+                    <Typography variant="caption" color="#1e40af" fontWeight={700}>Net Deposit Movement</Typography>
+                    <Typography variant="h6" fontWeight={800} color="#1d4ed8">{formatCurrency(depositsData.summary?.netDeposit)}</Typography>
+                  </Card>
+                  <Card sx={{ p: 2, border: "1px solid #e2e8f0", bgcolor: "#f8fafc", boxShadow: "none" }}>
+                    <Typography variant="caption" color="#475569" fontWeight={700}>Total Records</Typography>
+                    <Typography variant="h6" fontWeight={800} color="#0f172a">{depositsData.summary?.totalRecords || 0}</Typography>
+                  </Card>
+                </Box>
+                <Paper sx={{ border: "1px solid #e2e8f0", boxShadow: "none", overflowX: "auto" }}>
+                  <Table size="small">
+                    <TableHead sx={{ bgcolor: "#f8fafc" }}>
+                      <TableRow>
+                        <TableCell sx={{ fontWeight: 700 }}>Date</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Consumer Number</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Customer Name</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Type</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }} align="right">Deposit In (₹)</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }} align="right">Deposit Out (₹)</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Status</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>Payment Mode</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {(depositsData.rows || []).length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={8} align="center" sx={{ py: 4, color: "text.secondary" }}>
+                            No deposit entries found for the selected period.
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        (depositsData.rows || []).map((r: any, idx: number) => (
+                          <TableRow key={r.id || idx} hover>
+                            <TableCell>{r.date}</TableCell>
+                            <TableCell sx={{ fontWeight: 600 }}>{r.consumerNumber}</TableCell>
+                            <TableCell>{r.customerName}</TableCell>
+                            <TableCell>
+                              <Chip
+                                size="small"
+                                label={r.sourceType}
+                                color={r.sourceType === "New Connection" ? "success" : "error"}
+                                variant="outlined"
+                              />
+                            </TableCell>
+                            <TableCell align="right" sx={{ fontWeight: 600, color: r.depositIn > 0 ? "#15803d" : "text.disabled" }}>
+                              {r.depositIn > 0 ? formatCurrency(r.depositIn) : "-"}
+                            </TableCell>
+                            <TableCell align="right" sx={{ fontWeight: 600, color: r.depositOut > 0 ? "#dc2626" : "text.disabled" }}>
+                              {r.depositOut > 0 ? formatCurrency(r.depositOut) : "-"}
+                            </TableCell>
+                            <TableCell>{r.status}</TableCell>
+                            <TableCell>{r.paymentMode}</TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
                 </Paper>
               </Box>
             )}
